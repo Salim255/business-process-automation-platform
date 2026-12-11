@@ -1,11 +1,22 @@
 import uuid
+
 from sqlalchemy import select
-from app.infrastructure.database.models import (Member, User, Department, DepartmentMembership,
-    ReportingRelationship, AuditEvent, MemberRole)
+
 from app.core.errors import require
+from app.infrastructure.database.models import (
+    AuditEvent,
+    Department,
+    Member,
+    MemberRole,
+    ReportingRelationship,
+    User,
+)
 
 ROLE_PERMISSIONS = {
-    "administrator": ("Organization administrator", {"organization.manage", "users.manage", "design.manage", "organization.read", "audit.read"}),
+    "administrator": (
+        "Organization administrator",
+        {"organization.manage", "users.manage", "design.manage", "organization.read", "audit.read"},
+    ),
     "designer": ("Process designer", {"design.manage"}),
     "manager": ("Department manager", {"department.read"}),
     "employee": ("Employee", set()),
@@ -13,15 +24,18 @@ ROLE_PERMISSIONS = {
     "auditor": ("Process auditor", {"organization.read", "audit.read"}),
 }
 
+
 def owned(db, model, key, org):
     obj = db.get(model, key)
     require(obj and obj.organization_id == org, "Record not found", 404)
     return obj
 
+
 def eligible_member(db, key, org):
     member = owned(db, Member, key, org)
     require(db.get(User, member.user_id).active, "Member is inactive")
     return member
+
 
 def manager_eligible(db, key, org):
     member = eligible_member(db, key, org)
@@ -29,15 +43,25 @@ def manager_eligible(db, key, org):
     require(bool(roles & {"manager", "administrator"}), "Manager role is required")
     return member
 
+
 def audit(db, ctx, event, entity):
-    db.add(AuditEvent(organization_id=ctx.member.organization_id, actor_id=ctx.user.id,
-                      event_type=event, entity_id=entity, correlation_id=uuid.uuid4()))
+    db.add(
+        AuditEvent(
+            organization_id=ctx.member.organization_id,
+            actor_id=ctx.user.id,
+            event_type=event,
+            entity_id=entity,
+            correlation_id=uuid.uuid4(),
+        )
+    )
+
 
 def department(db, ctx, data, key=None):
     ctx.demand("organization.manage")
     org = ctx.member.organization_id
     # Lock organization row to serialize hierarchy edits across the tenant.
     from app.infrastructure.database.models import Organization
+
     db.execute(select(Organization).where(Organization.id == org).with_for_update())
     obj = owned(db, Department, key, org) if key else Department(organization_id=org)
     if key:
@@ -57,10 +81,14 @@ def department(db, ctx, data, key=None):
     audit(db, ctx, "department.updated" if key else "department.created", obj.id)
     return obj
 
+
 def reporting(db, ctx, employee, manager):
     ctx.demand("organization.manage")
     from app.infrastructure.database.models import Organization
-    db.execute(select(Organization).where(Organization.id == ctx.member.organization_id).with_for_update())
+
+    db.execute(
+        select(Organization).where(Organization.id == ctx.member.organization_id).with_for_update()
+    )
     eligible_member(db, employee, ctx.member.organization_id)
     manager_eligible(db, manager, ctx.member.organization_id)
     seen = {employee}

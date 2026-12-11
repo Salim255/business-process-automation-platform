@@ -1,11 +1,16 @@
 from app.core.errors import require
 
-TRANSITIONS = {"draft": {"submitted", "cancelled"}, "submitted": {"under_review"},
-               "under_review": {"approved", "rejected", "cancelled"}}
+TRANSITIONS = {
+    "draft": {"submitted", "cancelled"},
+    "submitted": {"under_review"},
+    "under_review": {"approved", "rejected", "cancelled"},
+}
+
 
 def transition(current, target):
     require(target in TRANSITIONS.get(current, set()), f"Cannot change {current} to {target}", 409)
     return target
+
 
 def decision_allowed(status, requester, assignee, actor, outcome, reason):
     require(status == "pending", "Task has already been completed", 409)

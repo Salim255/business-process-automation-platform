@@ -1,10 +1,21 @@
-from sqlalchemy import select, func, delete
-from app.infrastructure.database.models import (FormDefinition, FormVersion, WorkflowDefinition,
-    WorkflowVersion, ActivityDefinition, TransitionDefinition)
-from app.modules.organizations.service import owned, audit
-from app.core.errors import require
+from sqlalchemy import func, select
 
-MODELS = {"forms": (FormDefinition, FormVersion), "workflows": (WorkflowDefinition, WorkflowVersion)}
+from app.core.errors import require
+from app.infrastructure.database.models import (
+    ActivityDefinition,
+    FormDefinition,
+    FormVersion,
+    TransitionDefinition,
+    WorkflowDefinition,
+    WorkflowVersion,
+)
+from app.modules.organizations.service import audit, owned
+
+MODELS = {
+    "forms": (FormDefinition, FormVersion),
+    "workflows": (WorkflowDefinition, WorkflowVersion),
+}
+
 
 def get_version(db, ctx, kind, key, lock=False):
     definition_model, version_model = MODELS[kind]
@@ -15,6 +26,7 @@ def get_version(db, ctx, kind, key, lock=False):
     require(version, "Version not found", 404)
     definition = owned(db, definition_model, version.definition_id, ctx.member.organization_id)
     return definition, version
+
 
 def save(db, ctx, kind, data, key=None):
     ctx.demand("design.manage")
@@ -42,21 +54,38 @@ def save(db, ctx, kind, data, key=None):
     audit(db, ctx, kind + ".draft_saved", version.id)
     return definition, version
 
+
 def publish(db, ctx, kind, key):
     ctx.demand("design.manage")
     definition, version = get_version(db, ctx, kind, key, lock=True)
-    require(not definition.archived and version.status == "draft", "Only active drafts can be published", 409)
+    require(
+        not definition.archived and version.status == "draft",
+        "Only active drafts can be published",
+        409,
+    )
     if kind == "workflows":
-        require(version.executable, "V0.1 executes only Start → Manager approval → End; keep other structures as drafts")
+        require(
+            version.executable,
+            "V0.1 executes only Start → Manager approval → End; keep other structures as drafts",
+        )
         for position, activity in enumerate(version.structure["activities"]):
-            db.add(ActivityDefinition(workflow_version_id=version.id, key=activity["key"],
-                kind=activity["type"], label=activity["label"], position=position))
+            db.add(
+                ActivityDefinition(
+                    workflow_version_id=version.id,
+                    key=activity["key"],
+                    kind=activity["type"],
+                    label=activity["label"],
+                    position=position,
+                )
+            )
         for link in version.structure["transitions"]:
             db.add(TransitionDefinition(workflow_version_id=version.id, **link))
+    db.flush()  # Persist validated activity projections while the version is still a draft.
     version.status = "published"
     version.version += 1
     audit(db, ctx, kind + ".published", key)
     return definition, version
+
 
 def revise(db, ctx, kind, key):
     ctx.demand("design.manage")
@@ -66,8 +95,15 @@ def revise(db, ctx, kind, key):
     db.execute(select(model).where(model.id == definition.id).with_for_update())
     require(not definition.archived, "Definition is archived", 409)
     number = db.scalar(select(func.max(vm.number)).where(vm.definition_id == definition.id)) + 1
-    kwargs = {"schema": old.schema} if kind == "forms" else {
-        "structure": old.structure, "form_version_id": old.form_version_id, "executable": old.executable}
+    kwargs = (
+        {"schema": old.schema}
+        if kind == "forms"
+        else {
+            "structure": old.structure,
+            "form_version_id": old.form_version_id,
+            "executable": old.executable,
+        }
+    )
     version = vm(definition_id=definition.id, number=number, **kwargs)
     db.add(version)
     db.flush()

@@ -1,13 +1,26 @@
 """Development-only bootstrap. Credentials are read interactively, never from CLI arguments."""
+
 import argparse
 import getpass
+
 from sqlalchemy import select
+
+from app.core.errors import require
+from app.infrastructure.database.models import (
+    AuditEvent,
+    Member,
+    MemberRole,
+    Organization,
+    Permission,
+    Role,
+    RolePermission,
+    User,
+    UserProfile,
+)
 from app.infrastructure.database.session import SessionLocal, settings
-from app.infrastructure.database.models import (Organization, User, UserProfile, Member, Role,
-    Permission, RolePermission, MemberRole, AuditEvent)
 from app.modules.authentication.service import password_hash
 from app.modules.organizations.service import ROLE_PERMISSIONS
-from app.core.errors import require
+
 
 def bootstrap(db, organization, email, name, password):
     require(not db.scalar(select(User).where(User.email == email.lower())), "User already exists")
@@ -29,9 +42,17 @@ def bootstrap(db, organization, email, name, password):
     db.add(member)
     db.flush()
     db.add(MemberRole(member_id=member.id, role_name="administrator"))
-    db.add(AuditEvent(organization_id=org.id, actor_id=user.id, event_type="organization.bootstrapped", entity_id=org.id))
+    db.add(
+        AuditEvent(
+            organization_id=org.id,
+            actor_id=user.id,
+            event_type="organization.bootstrapped",
+            entity_id=org.id,
+        )
+    )
     db.flush()
     return org, user
+
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
@@ -41,10 +62,13 @@ def main():
     email = input("Administrator email: ").strip()
     name = input("Administrator name: ").strip()
     password = getpass.getpass("Password (12+ characters): ")
-    require(bool(organization and name and "@" in email), "Supply valid organization, email and name")
+    require(
+        bool(organization and name and "@" in email), "Supply valid organization, email and name"
+    )
     with SessionLocal.begin() as db:
         bootstrap(db, organization, email, name, password)
     print("Organization and administrator created.")
+
 
 if __name__ == "__main__":
     main()

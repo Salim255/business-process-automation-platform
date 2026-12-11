@@ -3,6 +3,7 @@ class BusinessError(Exception):
         self.message = message
         self.status = status
 
+
 def require(condition, message, status=422):
     if not condition:
         raise BusinessError(message, status)
