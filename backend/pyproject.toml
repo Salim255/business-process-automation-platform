@@ -1,0 +1,12 @@
+[project]
+name = "business-process-automation"
+version = "0.1.0"
+requires-python = ">=3.12"
+dependencies = ["fastapi>=0.128,<1", "uvicorn>=0.39,<1", "sqlalchemy>=2.0.49,<2.2", "alembic>=1.18,<2", "psycopg[binary]>=3.2,<4", "pydantic-settings>=2.11,<3", "argon2-cffi>=25,<26"]
+[project.optional-dependencies]
+test = ["pytest>=9,<10", "httpx>=0.28,<1", "ruff>=0.14,<1"]
+[tool.pytest.ini_options]
+pythonpath = ["."]
+testpaths = ["tests"]
+[tool.ruff]
+line-length = 100

@@ -1,0 +1,35 @@
+import { Injectable, inject, signal } from '@angular/core';
+import { HttpClient, HttpInterceptorFn } from '@angular/common/http';
+import { Router, CanActivateFn } from '@angular/router';
+import { firstValueFrom } from 'rxjs';
+
+export interface Organization { id:string; name:string; member_id:string; roles:string[]; }
+export interface User { id:string; name:string; email:string; organizations:Organization[]; theme:'light'|'dark'; }
+export interface Row { [key:string]:any; }
+
+@Injectable({providedIn:'root'})
+export class Api {
+  private http=inject(HttpClient);
+  get<T=any>(path:string){ return firstValueFrom(this.http.get<T>('/api/v1'+path)); }
+  post<T=any>(path:string,body:unknown={}){ return firstValueFrom(this.http.post<T>('/api/v1'+path,body)); }
+  put<T=any>(path:string,body:unknown){ return firstValueFrom(this.http.put<T>('/api/v1'+path,body)); }
+}
+@Injectable({providedIn:'root'})
+export class Auth {
+  api=inject(Api); router=inject(Router);
+  user=signal<User|null>(null); org=signal<Organization|null>(null); restored=false;
+  async restore(){if(!this.restored){try{this.accept(await this.api.get<User>('/auth/me'));}catch{}this.restored=true;}return !!this.user();}
+  accept(user:User){this.user.set(user);this.org.set(user.organizations.find(o=>o.id===this.org()?.id)??user.organizations[0]??null);document.documentElement.dataset['theme']=user.theme;}
+  has(...roles:string[]){return !!this.org()?.roles.some(r=>roles.includes(r));}
+  async logout(){await this.api.post('/auth/logout');this.user.set(null);this.org.set(null);await this.router.navigateByUrl('/login');}
+}
+export const sessionInterceptor:HttpInterceptorFn=(req,next)=>{
+  const auth=inject(Auth);let headers=req.headers;
+  if(auth.org())headers=headers.set('X-Organization-ID',auth.org()!.id);
+  const csrf=document.cookie.split('; ').find(x=>x.startsWith('bpa_csrf='))?.split('=')[1];
+  if(csrf && !['GET','HEAD'].includes(req.method))headers=headers.set('X-CSRF-Token',decodeURIComponent(csrf));
+  return next(req.clone({headers,withCredentials:true}));
+};
+export const authGuard:CanActivateFn=async()=>{const auth=inject(Auth);return await auth.restore()||auth.router.parseUrl('/login');};
+export const permissionGuard:CanActivateFn=route=>{const auth=inject(Auth);return auth.has(...route.data['roles'])||auth.router.parseUrl('/dashboard');};
+export function errorMessage(e:any):string {const detail=e?.error?.detail;return e?.error?.error?.message??(Array.isArray(detail)?detail.map((x:any)=>x.msg).join('; '):'Unable to complete this action. Please retry.');}

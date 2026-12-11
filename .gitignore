@@ -1,0 +1,13 @@
+.env
+*.local
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.venv/
+node_modules/
+dist/
+.angular/
+playwright-report/
+test-results/
+*.log
+.DS_Store
