@@ -12,6 +12,7 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
@@ -41,6 +42,7 @@ class User(Entity, Base):
     name: Mapped[str] = mapped_column(String(160))
     password_hash: Mapped[str] = mapped_column(Text)
     active: Mapped[bool] = mapped_column(Boolean, default=True)
+    email_verified: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     failed_logins: Mapped[int] = mapped_column(Integer, default=0)
     locked_until: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 
@@ -89,6 +91,21 @@ class Session(Entity, Base):
     token_hash: Mapped[str] = mapped_column(String(64), unique=True)
     csrf_hash: Mapped[str] = mapped_column(String(64))
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    last_seen_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=now, server_default=text("CURRENT_TIMESTAMP")
+    )
+    authenticated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=now, server_default=text("CURRENT_TIMESTAMP")
+    )
+    rotated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=now, server_default=text("CURRENT_TIMESTAMP")
+    )
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    remember: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    mfa_verified: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    device_label: Mapped[str] = mapped_column(
+        String(160), default="Unknown browser", server_default="Unknown browser"
+    )
 
 
 class UserPreference(Base):
@@ -317,3 +334,103 @@ class NotificationPreference(Base):
         ForeignKey("organization_members.id"), primary_key=True
     )
     in_app_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+
+
+class AuthenticationChallenge(Entity, Base):
+    __tablename__ = "authentication_challenges"
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), index=True)
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    csrf_hash: Mapped[str] = mapped_column(String(64))
+    purpose: Mapped[str] = mapped_column(String(20))
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    attempts: Mapped[int] = mapped_column(Integer, default=0)
+    remember: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class GrantColumns:
+    user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"), index=True)
+    organization_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("organizations.id"), index=True
+    )
+    issuer_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    email: Mapped[str] = mapped_column(String(254))
+    token_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    roles: Mapped[list] = mapped_column(JSONB, default=list)
+
+
+class PasswordResetToken(GrantColumns, Entity, Base):
+    __tablename__ = "password_reset_tokens"
+
+
+class EmailVerificationToken(GrantColumns, Entity, Base):
+    __tablename__ = "email_verification_tokens"
+
+
+class Invitation(GrantColumns, Entity, Base):
+    __tablename__ = "invitations"
+
+
+class MfaCredential(Base):
+    __tablename__ = "mfa_credentials"
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), primary_key=True)
+    encrypted_secret: Mapped[str] = mapped_column(Text)
+    enabled: Mapped[bool] = mapped_column(Boolean, default=False)
+    last_timecode: Mapped[int] = mapped_column(Integer, default=-1)
+    enrollment_expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class RecoveryCode(Entity, Base):
+    __tablename__ = "recovery_codes"
+    user_id: Mapped[uuid.UUID] = mapped_column(ForeignKey("users.id"), index=True)
+    code_hash: Mapped[str] = mapped_column(String(64), unique=True)
+    consumed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class SecurityPolicy(Base):
+    __tablename__ = "security_policies"
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        ForeignKey("organizations.id"), primary_key=True
+    )
+    require_privileged_mfa: Mapped[bool] = mapped_column(Boolean, default=False)
+
+
+class AuthenticationAttempt(Entity, Base):
+    __tablename__ = "authentication_attempts"
+    user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"), index=True)
+    subject_hash: Mapped[str] = mapped_column(String(64), index=True)
+    accepted: Mapped[bool] = mapped_column(Boolean)
+
+
+class SecurityBucket(Base):
+    __tablename__ = "security_buckets"
+    key: Mapped[str] = mapped_column(String(64), primary_key=True)
+    started_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    count: Mapped[int] = mapped_column(Integer)
+
+
+class AuthenticationEvent(Entity, Base):
+    __tablename__ = "authentication_events"
+    user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"), index=True)
+    organization_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("organizations.id"), index=True
+    )
+    event_type: Mapped[str] = mapped_column(String(80), index=True)
+    correlation_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), default=uuid.uuid4)
+    details: Mapped[dict] = mapped_column(JSONB, default=dict)
+
+
+class SecurityOutbox(Entity, Base):
+    __tablename__ = "security_outbox"
+    user_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"), index=True)
+    issuer_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey("users.id"))
+    organization_id: Mapped[uuid.UUID | None] = mapped_column(
+        ForeignKey("organizations.id"), index=True
+    )
+    kind: Mapped[str] = mapped_column(String(30))
+    encrypted_payload: Mapped[str] = mapped_column(Text)
+    expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), index=True)
+    delivered_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

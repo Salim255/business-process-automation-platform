@@ -285,7 +285,7 @@ export class Records {
             >New password<input
               type="password"
               required
-              minlength="12"
+              minlength="15"
               maxlength="256"
               [(ngModel)]="newPassword"
               name="new"

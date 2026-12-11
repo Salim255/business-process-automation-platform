@@ -1,0 +1,6 @@
+from typing import Protocol
+
+
+class IPasswordResetService(Protocol):
+    def request(self, email: str, subject: str) -> None: ...
+    def reset(self, token: str, password: str, subject: str) -> None: ...

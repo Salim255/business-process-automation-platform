@@ -25,6 +25,21 @@ ROLE_PERMISSIONS = {
 }
 
 
+# Preserve legacy capabilities while publishing explicit action permissions for new policies.
+from app.modules.authorization.authz_permissions.policies import (
+    ADMIN_PERMISSIONS,
+    BASE_PERMISSIONS,
+    DESIGN_PERMISSIONS,
+)
+
+for _role, (_label, _permissions) in ROLE_PERMISSIONS.items():
+    _permissions.update(BASE_PERMISSIONS)
+    if _role in {"administrator", "designer"}:
+        _permissions.update(DESIGN_PERMISSIONS)
+    if _role == "administrator":
+        _permissions.update(ADMIN_PERMISSIONS)
+
+
 def owned(db, model, key, org):
     obj = db.get(model, key)
     require(obj and obj.organization_id == org, "Record not found", 404)

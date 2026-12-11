@@ -65,7 +65,7 @@ import { Icon, Empty, Status } from "../shared/ui";
               >Initial password<input
                 type="password"
                 required
-                minlength="12"
+                minlength="15"
                 maxlength="256"
                 [(ngModel)]="password"
                 name="password"

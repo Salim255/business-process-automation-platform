@@ -60,7 +60,8 @@ import { Icon } from "../shared/ui";
             ><app-icon name="users" />Teams</a
           ><a routerLink="/organization/employees" routerLinkActive="selected"
             ><app-icon name="users" />People</a
-          ><a routerLink="/admin/roles" routerLinkActive="selected"
+          ><a routerLink="/admin/invitations" routerLinkActive="selected"><app-icon name="users"/>Invitations</a>
+              <a routerLink="/admin/roles" routerLinkActive="selected"
             ><app-icon name="shield" />Roles & permissions</a
           >
         }

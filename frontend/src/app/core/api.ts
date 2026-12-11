@@ -16,6 +16,8 @@ export interface User {
   email: string;
   organizations: Organization[];
   theme: "light" | "dark";
+  email_verified?: boolean;
+  rotation_due?: boolean;
 }
 export interface Row {
   [key: string]: any;
@@ -58,7 +60,9 @@ export class Auth {
   async restore() {
     if (!this.restored) {
       try {
-        this.accept(await this.api.get<User>("/auth/me"));
+        const user = await this.api.get<User>("/auth/me");
+        this.accept(user);
+        if(user.rotation_due) await this.api.post("/auth/session/rotate");
       } catch {}
       this.restored = true;
     }
@@ -89,13 +93,13 @@ export const sessionInterceptor: HttpInterceptorFn = (req, next) => {
   if (auth.org()) headers = headers.set("X-Organization-ID", auth.org()!.id);
   const csrf = document.cookie
     .split("; ")
-    .find((x) => x.startsWith("bpa_csrf="))
+    .find((x) => x.startsWith(req.url.includes("/auth/login/") ? "bpa_challenge_csrf=" : "bpa_csrf="))
     ?.split("=")[1];
   if (csrf && !["GET", "HEAD"].includes(req.method))
     headers = headers.set("X-CSRF-Token", decodeURIComponent(csrf));
   return next(req.clone({ headers, withCredentials: true })).pipe(
     catchError((error) => {
-      if (error.status === 401 && !req.url.endsWith("/auth/login")) {
+      if (error.status === 401 && !["/auth/login", "/auth/password-reset", "/auth/signup", "/auth/email-verification/confirm"].some(path=>req.url.includes(path))) {
         auth.user.set(null);
         auth.org.set(null);
         void auth.router.navigateByUrl("/login");

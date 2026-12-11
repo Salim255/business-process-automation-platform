@@ -104,6 +104,13 @@ def activation(member_id, data, ctx=None, db=None):
     user.active = data.active
     db.execute(delete(Session).where(Session.user_id == user.id))
     service.audit(db, ctx, "user.activation_changed", user.id)
+    from app.infrastructure.security.audit import SecurityEventRecorder
+
+    SecurityEventRecorder(db).record(
+        "account.activated" if user.active else "account.deactivated",
+        user.id,
+        ctx.member.organization_id,
+    )
     return {"active": user.active}
 
 

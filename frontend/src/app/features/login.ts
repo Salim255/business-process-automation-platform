@@ -1,10 +1,11 @@
 import { Component, inject, signal } from "@angular/core";
+import { RouterLink } from "@angular/router";
 import { FormBuilder, ReactiveFormsModule, Validators } from "@angular/forms";
 import { Auth, Api, User, errorMessage } from "../core/api";
 import { Icon } from "../shared/ui";
 @Component({
   standalone: true,
-  imports: [ReactiveFormsModule, Icon],
+  imports: [ReactiveFormsModule, Icon, RouterLink],
   template: ` <div class="login-page">
     <section class="login-story">
       <a class="brand" href="/"
@@ -103,6 +104,7 @@ import { Icon } from "../shared/ui";
             }}<app-icon name="arrow" />
           </button>
         </form>
+        <p class="login-recovery"><a routerLink="/password-recovery" class="text-link">Forgot your password?</a><a routerLink="/invitation" class="text-link">Have an invitation?</a></p>
         <div class="login-help">
           <app-icon name="shield" />
           <p>
@@ -139,9 +141,9 @@ export class Login {
     this.busy.set(true);
     this.error.set("");
     try {
-      this.auth.accept(
-        await this.api.post<User>("/auth/login", this.form.getRawValue()),
-      );
+      const result = await this.api.post<User & {challenge_required?:boolean; enrollment_required?:boolean}>("/auth/login", this.form.getRawValue());
+      if(result.challenge_required){this.auth.user.set(null);this.auth.org.set(null);await this.auth.router.navigateByUrl(result.enrollment_required?'/login/enrollment':'/login/challenge');return;}
+      this.auth.accept(result);
       this.auth.restored = true;
       await this.auth.router.navigateByUrl("/dashboard");
     } catch (e) {

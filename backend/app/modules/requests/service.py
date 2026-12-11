@@ -21,6 +21,7 @@ from app.infrastructure.database.models import (
     WorkflowVersion,
     now,
 )
+from app.modules.authorization.authz_access.policies import may_read_request
 from app.modules.definitions.domain import validate_values
 from app.modules.organizations.service import audit, manager_eligible, owned
 from app.modules.requests.domain import decision_allowed, transition
@@ -62,10 +63,15 @@ def visible(db, ctx, key, lock=False):
     )
     department = db.get(Department, obj.department_id)
     require(
-        obj.requester_id == ctx.member.id
-        or ctx.can("organization.read")
-        or assigned
-        or (ctx.can("department.read") and department.manager_id == ctx.member.id),
+        may_read_request(
+            actor_organization=ctx.member.organization_id,
+            resource_organization=obj.organization_id,
+            owner=obj.requester_id == ctx.member.id,
+            organization_reader=ctx.can("organization.read"),
+            assignee=bool(assigned),
+            department_manager=ctx.can("department.read")
+            and department.manager_id == ctx.member.id,
+        ),
         "Request not found",
         404,
     )

@@ -22,7 +22,7 @@ class Login(Input):
 class PasswordChange(Input):
     old_password: Annotated[str, StringConstraints(strip_whitespace=False)] = Field(max_length=256)
     new_password: Annotated[str, StringConstraints(strip_whitespace=False)] = Field(
-        min_length=12, max_length=256
+        min_length=15, max_length=256
     )
 
 
@@ -30,7 +30,7 @@ class UserCreate(Input):
     email: str = Field(pattern=r"^[^\s@]+@[^\s@]+\.[^\s@]+$", max_length=254)
     name: str = Field(min_length=1, max_length=160)
     password: Annotated[str, StringConstraints(strip_whitespace=False)] = Field(
-        min_length=12, max_length=256
+        min_length=15, max_length=256
     )
     roles: list[
         Literal["administrator", "designer", "manager", "employee", "finance", "auditor"]
